@@ -9,7 +9,9 @@ const PORT = process.env.PORT || 5000;
 
 connectDB();
 
-app.use(cors({ origin: true, credentials: true }));
+// Allow frontend origin in production (set FRONTEND_URL on Render to your Vercel URL, e.g. https://your-app.vercel.app)
+const corsOrigin = process.env.FRONTEND_URL || true;
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json());
 
 app.use('/api', routes);
