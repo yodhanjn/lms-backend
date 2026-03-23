@@ -5,6 +5,35 @@ const DEFAULT_MODEL = process.env.HF_MODEL || 'Qwen/Qwen3.5-9B:together';
 const MAX_USER_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_ITEMS = 10;
 
+function normalizeContent(content) {
+  if (!content) return '';
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part.text === 'string') return part.text;
+        if (part && typeof part.content === 'string') return part.content;
+        if (part && typeof part.reasoning === 'string') return part.reasoning;
+        if (part && typeof part.reasoning_content === 'string') return part.reasoning_content;
+        if (part && typeof part.output_text === 'string') return part.output_text;
+        if (part && typeof part === 'object') {
+          const fallback = Object.values(part).find((value) => typeof value === 'string');
+          if (typeof fallback === 'string') return fallback;
+        }
+        return '';
+      })
+      .join('\n')
+      .trim();
+  }
+  if (typeof content === 'object') {
+    if (typeof content.text === 'string') return content.text.trim();
+    if (typeof content.content === 'string') return content.content.trim();
+    if (typeof content.reasoning_content === 'string') return content.reasoning_content.trim();
+  }
+  return '';
+}
+
 export const chatWithAI = catchAsync(async (req, res) => {
   const token =
     process.env.HF_TOKEN ||
@@ -65,8 +94,11 @@ export const chatWithAI = catchAsync(async (req, res) => {
       content:
         'You are a helpful LMS assistant. Keep responses concise, practical, and student-friendly.',
     },
-    ...safeHistory,
-    { role: 'user', content: trimmedMessage },
+    ...safeHistory.map((m) => ({
+      role: m.role,
+      content: [{ type: 'text', text: m.content }],
+    })),
+    { role: 'user', content: [{ type: 'text', text: trimmedMessage }] },
   ];
 
   const controller = new AbortController();
@@ -82,7 +114,7 @@ export const chatWithAI = catchAsync(async (req, res) => {
       body: JSON.stringify({
         model: DEFAULT_MODEL,
         messages,
-        max_tokens: 350,
+        max_tokens: 700,
         temperature: 0.6,
       }),
       signal: controller.signal,
@@ -108,9 +140,19 @@ export const chatWithAI = catchAsync(async (req, res) => {
       throw err;
     }
 
-    const answer = data?.choices?.[0]?.message?.content;
+    const answer =
+      normalizeContent(data?.choices?.[0]?.message?.content) ||
+      normalizeContent(data?.choices?.[0]?.text) ||
+      normalizeContent(data?.choices?.[0]?.delta?.content) ||
+      normalizeContent(data?.choices?.[0]?.message?.reasoning_content) ||
+      normalizeContent(data?.message?.content) ||
+      normalizeContent(data?.output_text);
     if (!answer) {
-      const err = new Error('AI returned an empty response');
+      const diagnostic =
+        data?.choices?.[0]?.finish_reason ||
+        data?.id ||
+        'empty provider payload';
+      const err = new Error(`AI returned an empty response (${diagnostic})`);
       err.statusCode = 502;
       throw err;
     }
