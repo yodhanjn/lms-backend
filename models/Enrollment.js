@@ -25,6 +25,18 @@ const enrollmentSchema = new mongoose.Schema(
       type: String,
       default: 'INR',
     },
+    paymentProvider: {
+      type: String,
+      default: 'razorpay',
+    },
+    paymentOrderId: {
+      type: String,
+      default: null,
+    },
+    paymentId: {
+      type: String,
+      default: null,
+    },
     lastWatchedLesson: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Lesson',
